@@ -19,7 +19,7 @@ dependencies = [
   "pyarrow>=15",
   "pyyaml>=6",
   "requests>=2.31",
-  "scikit-learn>=1.5",
+  "scikit-learn>=1.5,<1.14",
   "streamlit>=1.40",
 ]
 

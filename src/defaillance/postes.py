@@ -13,7 +13,12 @@ ABSENT = 2147483647  # valeur utilisée dans le fichier source pour « poste abs
 
 
 def _v(code: str) -> str:
-    return f"NULLIF(liasse['{code}'], {ABSENT})::DOUBLE"
+    valeur = f"NULLIF(liasse['{code}'], {ABSENT})::DOUBLE"
+    # Les codes du 2033 ont perdu leur zéro de tête dans le fichier source (096 devient 96)
+    if code.startswith("0"):
+        court = f"NULLIF(liasse['{code.lstrip('0')}'], {ABSENT})::DOUBLE"
+        return f"COALESCE({valeur}, {court})"
+    return valeur
 
 
 def _z(code: str) -> str:

@@ -24,7 +24,7 @@ jobs:
       - name: Entraînement
         run: defaillance entrainer
       - name: Affichage du rapport
-        run: grep -v '^!\[' sorties/reel/rapport.md >> "$GITHUB_STEP_SUMMARY"
+        run: grep -v '^!\[' sorties/reel/rapport.md | tee -a "$GITHUB_STEP_SUMMARY"
       # Uniquement des résultats agrégés : pas de SIREN dans l'archive
       - uses: actions/upload-artifact@v4
         if: always()

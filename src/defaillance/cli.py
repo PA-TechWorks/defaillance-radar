@@ -46,6 +46,13 @@ def verifier(config: Config, d: Dossiers) -> None:
             f"WHERE type_bilan = '{type_bilan}' AND date_cloture_exercice >= ? LIMIT 200000)",
             [str(d.bilans), config.cloture_min.date()],
         ).df()
+        codes = con.execute(
+            "SELECT code, COUNT(*) FROM (SELECT UNNEST(map_keys(liasse)) AS code FROM ("
+            f"SELECT liasse FROM read_parquet(?) WHERE type_bilan = '{type_bilan}' LIMIT 20000)) "
+            "GROUP BY code ORDER BY code",
+            [str(d.bilans)],
+        ).fetchall()
+        print(f"\nCodes présents, type {type_bilan} : " + " ".join(c for c, _ in codes))
         print(f"\nType {type_bilan}\n{(ligne.T[0] * 100).round(1).to_string()}")
     con.close()
 

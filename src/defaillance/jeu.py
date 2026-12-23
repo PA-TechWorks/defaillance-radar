@@ -69,6 +69,8 @@ def construire(config: Config, d: Dossiers) -> tuple[pd.DataFrame, dict]:
     df["age"] = age.where(age >= 0)
     df["secteur"] = pd.Categorical(df["naf"].map(secteur), categories=SECTEURS)
 
+    etapes["dont régime simplifié"] = int((df["type_bilan"] == "S").sum())
+
     procedures, fin = cible.lire_procedures(d)
     df, suite = cible.etiqueter(df, procedures, fin, config)
     etapes |= suite
