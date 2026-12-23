@@ -1,0 +1,29 @@
+nom_projet: defaillance-radar
+
+# --- Cible -------------------------------------------------------------
+horizon_mois: 12              # fenêtre pendant laquelle on guette la défaillance
+# Les comptes clos ne sont pas connus tout de suite : approbation sous 6 mois,
+# puis dépôt sous 1 mois (2 mois en ligne). On ne prédit qu'à partir de là.
+delai_publication_mois: 8
+
+# --- Périmètre ---------------------------------------------------------
+cloture_min: 2016-12-31
+cloture_max: 2025-12-31
+ca_min: 100000                # en euros
+naf_exclus: ["64", "65", "66", "7010Z"]   # finance, assurance, holdings
+
+# --- Découpage dans le temps (sur la date de prédiction) ----------------
+# Une observation n'entre dans un bloc que si son issue est connue avant
+# le début du bloc suivant.
+debut_validation: 2022-01-01
+debut_test: 2024-01-01
+
+# --- Collecte ----------------------------------------------------------
+debut_bodacc: 2015-01-01
+marge_publication_bodacc_jours: 45
+
+# --- Évaluation --------------------------------------------------------
+part_surveillee: 0.05         # « les 5 % les plus risqués »
+cout_defaillance_ratee: 20    # hypothèse : rater une défaillance coûte 20 fausses alertes
+bootstrap: 200
+graine: 42
