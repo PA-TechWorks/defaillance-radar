@@ -2,6 +2,9 @@
 
 Type C : réel normal (2050 à 2053). Type S : simplifié (2033).
 Une case vide vaut zéro, sauf pour les totaux : sans total, le bilan est rejeté.
+
+Le fichier publié ne contient pas l'actif détaillé du 2033 (cases 010 à 098). Les bilans
+simplifiés sont donc tous rejetés en pratique ; la correspondance est gardée au cas où.
 """
 
 import duckdb
@@ -13,12 +16,7 @@ ABSENT = 2147483647  # valeur utilisée dans le fichier source pour « poste abs
 
 
 def _v(code: str) -> str:
-    valeur = f"NULLIF(liasse['{code}'], {ABSENT})::DOUBLE"
-    # Les codes du 2033 ont perdu leur zéro de tête dans le fichier source (096 devient 96)
-    if code.startswith("0"):
-        court = f"NULLIF(liasse['{code.lstrip('0')}'], {ABSENT})::DOUBLE"
-        return f"COALESCE({valeur}, {court})"
-    return valeur
+    return f"NULLIF(liasse['{code}'], {ABSENT})::DOUBLE"
 
 
 def _z(code: str) -> str:

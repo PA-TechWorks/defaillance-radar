@@ -7,12 +7,33 @@ Je compare ici deux scores classiques, le Z'' d'Altman et Conan-Holder, à une r
 et à LightGBM, sur les entreprises françaises. Tout vient de l'open data : comptes déposés à
 l'INPI, procédures collectives du BODACC, répertoire SIRENE.
 
-![Application, sur des entreprises fictives](docs/img/application.png)
-
 ## Résultats
 
-À venir : l'entraînement sur les données réelles n'est pas encore fait. La démo tourne sur des
-entreprises fictives et ses chiffres n'ont pas de valeur.
+Test sur 333 603 bilans et 3 000 défaillances, prédits entre janvier 2024 et octobre 2025. Le
+modèle a été entraîné sur des prédictions antérieures à 2021.
+
+![Part des défaillances retrouvées](docs/img/resultats.png)
+
+| Score | PR-AUC | Gini | Défaillances retrouvées (5 % surveillés) |
+|---|---:|---:|---:|
+| Conan-Holder | 0,022 | 0,499 | 14,2 % |
+| Altman Z'' | 0,026 | 0,502 | 21,5 % |
+| Altman recalé | 0,031 | 0,538 | 25,4 % |
+| Régression logistique | 0,040 | 0,632 | 27,9 % |
+| LightGBM | 0,059 | 0,719 | 35,6 % |
+
+Ce que j'en retiens :
+
+- LightGBM fait nettement mieux qu'Altman. Réestimer les poids d'Altman apporte peu : le gain vient
+  surtout des variables ajoutées, puis des effets non linéaires.
+- Le signal le plus utile est la trésorerie rapportée au CA. Chez les futures défaillantes, la
+  médiane est de 2,3 %, contre 8,7 % pour les autres.
+- Cela reste un outil de tri, pas un oracle. Parmi les 5 % les plus risqués, 6,4 % seulement font
+  défaut dans l'année, et près de deux défaillances sur trois passent à travers.
+- LightGBM perd contre Altman dans l'hébergement-restauration, l'enseignement-santé et l'immobilier.
+
+Seules les entreprises au réel normal sont couvertes : le fichier source ne donne pas l'actif
+détaillé des bilans simplifiés. Rapport complet : [docs/resultats.md](docs/resultats.md).
 
 ## Installation
 
@@ -28,6 +49,8 @@ Démo, sans rien télécharger :
 defaillance demo
 streamlit run app.py
 ```
+
+![Application, sur des entreprises fictives](docs/img/application.png)
 
 Données réelles (prévoir environ 4 Go) :
 

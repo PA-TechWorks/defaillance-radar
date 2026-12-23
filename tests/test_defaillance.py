@@ -85,13 +85,6 @@ def test_les_deux_regimes_donnent_les_memes_postes(tmp_path):
         assert df[nom].tolist() == [attendu * 1000] * 2, nom
 
 
-def test_codes_simplifies_sans_zero_de_tete(tmp_path):
-    sans_zero = {code.lstrip("0"): v for code, v in SIMPLIFIE.items()}
-    df, _ = _extraire(tmp_path, [("1", "S", sans_zero)])
-    for nom, attendu in POSTES.items():
-        assert df[nom].tolist() == [attendu * 1000], nom
-
-
 def test_rejets_et_doublons(tmp_path):
     df, etapes = _extraire(
         tmp_path,

@@ -63,6 +63,9 @@ médianes sectorielles et les imputations sont calculées sur l'apprentissage se
 
 ## Limites
 
+- Les bilans simplifiés (2033) sont exclus. Le fichier source donne leur passif et leur compte de
+  résultat, mais pas le détail de l'actif : ni liquidité, ni trésorerie, ni stocks. Beaucoup de
+  très petites entreprises manquent donc.
 - Beaucoup de petites entreprises demandent la confidentialité de leurs comptes. Les résultats ne
   valent que pour celles qui publient.
 - Une entreprise en difficulté dépose souvent en retard, ou pas du tout, et échappe au modèle.
