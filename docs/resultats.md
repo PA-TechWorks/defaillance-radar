@@ -1,6 +1,4 @@
-# Résultats sur données réelles
-
-Rapport produit par `defaillance entrainer` le 23/12/2026.
+# Résultats
 
 **LightGBM fait mieux qu'Altman**, et l'écart dépasse la marge d'erreur.
 
@@ -27,6 +25,8 @@ d'entreprises jugées les plus risquées.
 | Altman recalé | +0,004 à +0,007 |
 | Régression logistique | +0,012 à +0,016 |
 | LightGBM | +0,029 à +0,038 |
+
+![Défaillances retrouvées](img/capture.png)
 
 ## À quoi ressemblent les défaillantes
 
@@ -73,6 +73,10 @@ alertes. Les seuils d'alerte sont choisis sur la validation.
 | Conan-Holder | 0,180 |
 | Aucune surveillance | 0,180 |
 | Altman Z'' (d'origine) | 0,180 |
+
+## Fiabilité des probabilités
+
+![Calibration](img/calibration.png)
 
 ## Stabilité entre apprentissage et test
 
