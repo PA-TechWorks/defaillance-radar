@@ -43,14 +43,15 @@ source .venv/bin/activate        # Windows : .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-Démo, sans rien télécharger :
+Application, avec le modèle déjà entraîné :
 
 ```bash
-defaillance demo
 streamlit run app.py
 ```
 
-![Application, sur des entreprises fictives](docs/img/application.png)
+![Simulation d'une PME fictive en difficulté](docs/img/application.png)
+
+`defaillance demo` fait tourner toute la chaîne sur des entreprises fictives, sans téléchargement.
 
 Données réelles (prévoir environ 4 Go) :
 
