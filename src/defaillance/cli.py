@@ -1,6 +1,9 @@
-"""Commandes : defaillance demo | collecter | verifier | entrainer."""
+"""Commandes : defaillance demo | collecter | verifier | entrainer | publier."""
 
 import argparse
+import shutil
+from importlib.metadata import version
+from pathlib import Path
 
 import duckdb
 import joblib
@@ -8,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from . import collecte, evaluation, fictif, jeu, postes, rapport
-from .config import Config, Dossiers, charger, dossiers
+from .config import RACINE, Config, Dossiers, charger, dossiers
 from .modeles import Modeles
 
 RATIOS_PROFIL = [
@@ -164,6 +167,7 @@ def entrainer(config: Config, d: Dossiers) -> dict:
     # Dernier bilan de chaque entreprise, pour l'application
     derniers = df.sort_values("date_cloture").groupby("siren").tail(1).reset_index(drop=True)
     derniers = pd.concat([derniers, modeles.probabilites(derniers)], axis=1)
+    resultats["distribution"] = np.quantile(derniers["LightGBM"], np.linspace(0, 1, 1001))
     joblib.dump(modeles, d.sorties / "modeles.joblib")
     joblib.dump(resultats, d.sorties / "resultats.joblib")
     derniers.to_parquet(d.sorties / "derniers_bilans.parquet")
@@ -177,9 +181,31 @@ def demo(config: Config, d: Dossiers, n: int = 12000) -> dict:
     return entrainer(config, d)
 
 
+def publier(config: Config, d: Dossiers, racine: Path = RACINE) -> None:
+    """Copie dans le dépôt ce qui est diffusable : modèle et résultats agrégés, aucun bilan."""
+    modele, docs = racine / "modele", racine / "docs"
+    modele.mkdir(parents=True, exist_ok=True)
+    (docs / "img").mkdir(parents=True, exist_ok=True)
+    for nom in ("modeles.joblib", "resultats.joblib"):
+        shutil.copy(d.sorties / nom, modele / nom)
+    for nom in ("capture.png", "calibration.png"):
+        shutil.copy(d.sorties / nom, docs / "img" / nom)
+    texte = (d.sorties / "rapport.md").read_text(encoding="utf-8")
+    for nom in ("capture.png", "calibration.png"):
+        texte = texte.replace(f"]({nom})", f"](img/{nom})")
+    (docs / "resultats.md").write_text(texte, encoding="utf-8")
+    # Un modèle sérialisé se relit avec les versions qui l'ont produit
+    figees = ("joblib", "lightgbm", "numpy", "pandas", "scikit-learn")
+    lignes = ["-e ."] + [f"{p}=={version(p)}" for p in figees]
+    (racine / "requirements.txt").write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    print(f"Publié dans {modele}")
+
+
 def main() -> None:
     parseur = argparse.ArgumentParser(prog="defaillance", description=__doc__)
-    parseur.add_argument("commande", choices=["demo", "collecter", "verifier", "entrainer"])
+    parseur.add_argument(
+        "commande", choices=["demo", "collecter", "verifier", "entrainer", "publier"]
+    )
     commande = parseur.parse_args().commande
     config = charger()
     d = dossiers(fictif=commande == "demo")
@@ -188,6 +214,7 @@ def main() -> None:
         "collecter": collecte.collecter,
         "verifier": verifier,
         "entrainer": entrainer,
+        "publier": publier,
     }
     actions[commande](config, d)
 

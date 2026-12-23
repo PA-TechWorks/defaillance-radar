@@ -61,7 +61,8 @@ defaillance entrainer            # rapport dans sorties/reel/rapport.md
 ```
 
 Sans rien installer : onglet *Actions* du dépôt, *entrainement*, *Run workflow*. Le rapport
-s'affiche à la fin de l'exécution.
+s'affiche à la fin de l'exécution, et le modèle est enregistré dans `modele/`. L'application
+l'utilise directement ; aucun bilan d'entreprise n'est publié.
 
 ## Choix de méthode
 

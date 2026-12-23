@@ -29,15 +29,20 @@ st.set_page_config(page_title=CONFIG.nom_projet, layout="wide")
 
 @st.cache_resource(show_spinner="Préparation du modèle…")
 def ouvrir():
-    d = dossiers(fictif=False)
-    if not (d.sorties / "modeles.joblib").exists():
-        d = dossiers(fictif=True)
-        if not (d.sorties / "modeles.joblib").exists():
-            cli.demo(CONFIG, d)
+    """Sorties locales, sinon modèle publié dans le dépôt, sinon démo fictive."""
+    local, fictif = dossiers(fictif=False).sorties, dossiers(fictif=True)
+    publie = Path(os.environ.get("DOSSIER_MODELE", Path(__file__).parent / "modele"))
+    for dossier in (local, publie, fictif.sorties):
+        if (dossier / "modeles.joblib").exists():
+            break
+    else:
+        cli.demo(CONFIG, fictif)
+        dossier = fictif.sorties
+    entreprises = dossier / "derniers_bilans.parquet"
     return (
-        joblib.load(d.sorties / "modeles.joblib"),
-        joblib.load(d.sorties / "resultats.joblib"),
-        pd.read_parquet(d.sorties / "derniers_bilans.parquet"),
+        joblib.load(dossier / "modeles.joblib"),
+        joblib.load(dossier / "resultats.joblib"),
+        pd.read_parquet(entreprises) if entreprises.exists() else None,
     )
 
 
@@ -67,7 +72,9 @@ def fiche(ligne: pd.DataFrame) -> None:
     """Affiche le score, les explications et la comparaison au secteur pour une entreprise."""
     un = ligne.iloc[0]
     proba = modeles.probabilites(ligne)["LightGBM"].iloc[0]
-    rang = (bilans["LightGBM"] < proba).mean()
+    rang = np.searchsorted(resultats["distribution"], proba) / len(resultats["distribution"])
+    test = resultats["blocs"]["test"]
+    moyenne = test["défaillances"] / test["bilans"]
 
     a, b, c, e = st.columns(4)
     a.metric(f"Risque estimé à {CONFIG.horizon_mois} mois", pourcent(proba))
@@ -78,6 +85,8 @@ def fiche(ligne: pd.DataFrame) -> None:
     ):
         colonne.metric(nom, nombre(z, 2))
         colonne.badge(ZONES[zone], color=TEINTES[zone])
+
+    st.caption(f"Risque moyen observé sur la période de test : {pourcent(moyenne)}.")
 
     contributions = modeles.contributions(ligne).iloc[0]
     x = modeles.preparation.appliquer(ligne).iloc[0]
@@ -130,9 +139,30 @@ if resultats["fictif"]:
         "pas pour de vraies entreprises.",
     )
 
-explorer, simuler, comparer = st.tabs(["Explorer", "Simuler un bilan", "Comparaison des scores"])
+else:
+    test = resultats["blocs"]["test"]
+    st.write(
+        "Modèle entraîné sur les comptes publiés à l'INPI et les procédures du BODACC, testé sur "
+        f"{nombre(test['bilans'])} bilans. Le code est sur "
+        "[GitHub](https://github.com/PA-TechWorks/defaillance-radar)."
+    )
 
-with explorer:
+noms = ["Simuler un bilan", "Comparaison des scores"] + (["Explorer"] if bilans is not None else [])
+simuler, comparer, *explorer = st.tabs(noms)
+
+EXEMPLES = {
+    "PME saine": {},
+    "PME fragile": {
+        "actif_circulant": 420_000, "tresorerie": 12_000, "reserves_report": 40_000,
+        "capitaux_propres": 35_000, "dettes": 765_000, "dettes_court_terme": 610_000,
+        "fournisseurs": 310_000, "autres_dettes_exploitation": 240_000,
+        "resultat_exploitation": -38_000, "charges_personnel": 470_000,
+        "charges_financieres": 16_000, "resultat_net": -55_000, "ca_precedent": 1_450_000,
+    },
+}  # fmt: skip
+
+
+def afficher_explorateur() -> None:
     if AFFICHER_SIREN and not resultats["fictif"]:
         saisi = st.text_input("SIREN").replace(" ", "")
         trouve = bilans[bilans["siren"] == saisi]
@@ -156,8 +186,13 @@ with explorer:
     if len(trouve):
         fiche(trouve)
 
+
+if explorer:
+    with explorer[0]:
+        afficher_explorateur()
+
 with simuler:
-    st.write("Saisis les postes d'un bilan, en euros. Les valeurs de départ sont un exemple.")
+    st.write("Saisis les postes d'un bilan au réel normal, en euros, ou pars d'un exemple fictif.")
     champs = {
         "Bilan": [
             ("total_actif", "Total actif net", 800_000),
@@ -178,6 +213,7 @@ with simuler:
         ],
         "Compte de résultat": [
             ("ca", "Chiffre d'affaires", 1_300_000),
+            ("ca_precedent", "Chiffre d'affaires N-1 (0 si inconnu)", 1_250_000),
             ("resultat_exploitation", "Résultat d'exploitation", 45_000),
             ("dotations", "Dotations aux amortissements et provisions", 35_000),
             ("reprises_autres_produits", "Reprises et autres produits", 0),
@@ -189,14 +225,26 @@ with simuler:
             ("resultat_net", "Résultat net", 30_000),
         ],
     }
+    defauts = {nom: defaut for liste in champs.values() for nom, _, defaut in liste}
+
+    def remplir() -> None:
+        for nom, v in (defauts | EXEMPLES[st.session_state["exemple"]]).items():
+            st.session_state[nom] = v
+
+    if "ca" not in st.session_state:
+        st.session_state["exemple"] = "PME saine"
+        remplir()
+    st.selectbox("Exemple", list(EXEMPLES), key="exemple", on_change=remplir)
     with st.form("bilan"):
         saisie = {}
         for colonne, (titre, liste) in zip(st.columns(3), champs.items(), strict=True):
             colonne.markdown(f"**{titre}**")
-            for nom, libelle, defaut in liste:
-                saisie[nom] = float(colonne.number_input(libelle, value=defaut, step=1000, key=nom))
+            for nom, libelle, _ in liste:
+                saisie[nom] = float(colonne.number_input(libelle, step=1000, key=nom))
         g, dr = st.columns(2)
-        activite = g.selectbox("Secteur d'activité", SECTEURS, index=5)
+        activite = g.selectbox(
+            "Secteur d'activité", [x for x in SECTEURS if x != "Finance"], index=5
+        )
         age = dr.number_input("Âge de l'entreprise (années)", 0, 200, 8)
         valide = st.form_submit_button("Calculer le score", type="primary")
     erreurs = []
@@ -212,9 +260,13 @@ with simuler:
         for e in erreurs:
             st.error(e)
     elif valide:
+        if saisie["ca"] < CONFIG.ca_min:
+            st.info("CA inférieur à 100 000 € : le modèle n'a pas été entraîné sur cette taille.")
         cas = ratios.calculer(pd.DataFrame([saisie]))
         for nom in ("croissance_ca", "var_marge_ebe", "var_autonomie", "var_tresorerie_ca"):
-            cas[nom] = np.nan  # un seul exercice : pas d'évolution
+            cas[nom] = np.nan  # il faudrait le bilan N-1 complet
+        if saisie["ca_precedent"] > 0:
+            cas["croissance_ca"] = saisie["ca"] / saisie["ca_precedent"] - 1
         cas["age"] = float(age)
         cas["secteur"] = pd.Categorical([activite], categories=SECTEURS)
         fiche(cas)

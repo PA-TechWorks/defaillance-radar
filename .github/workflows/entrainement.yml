@@ -2,7 +2,7 @@ name: entrainement
 on: workflow_dispatch
 
 permissions:
-  contents: read
+  contents: write      # pour enregistrer le modèle dans le dépôt
 
 jobs:
   entrainement:
@@ -25,6 +25,15 @@ jobs:
         run: defaillance entrainer
       - name: Affichage du rapport
         run: grep -v '^!\[' sorties/reel/rapport.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publication du modèle
+        run: |
+          defaillance publier
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add modele docs/resultats.md docs/img requirements.txt
+          git diff --cached --quiet || git commit -m "Modèle et résultats mis à jour"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
       # Uniquement des résultats agrégés : pas de SIREN dans l'archive
       - uses: actions/upload-artifact@v4
         if: always()
