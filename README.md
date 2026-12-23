@@ -37,6 +37,9 @@ defaillance verifier
 defaillance entrainer            # rapport dans sorties/reel/rapport.md
 ```
 
+Sans rien installer : onglet *Actions* du dépôt, *entrainement*, *Run workflow*. Le rapport
+s'affiche à la fin de l'exécution.
+
 ## Choix de méthode
 
 La cible est l'ouverture d'un redressement ou d'une liquidation dans les 12 mois. Le point délicat

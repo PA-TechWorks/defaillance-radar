@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -20,7 +21,20 @@ URL_BODACC = (
 )
 
 
-def _telecharger(url: str, cible: Path, params: dict | None = None) -> None:
+def _telecharger(url: str, cible: Path, params: dict | None = None, essais: int = 4) -> None:
+    for essai in range(1, essais + 1):
+        try:
+            return _telecharger_une_fois(url, cible, params)
+        except (requests.RequestException, OSError) as erreur:
+            reponse = getattr(erreur, "response", None)
+            definitif = reponse is not None and reponse.status_code in (400, 401, 403, 404)
+            if definitif or essai == essais:
+                raise
+            print(f"  {cible.name} : {erreur}. Nouvel essai.")
+            time.sleep(10 * essai)
+
+
+def _telecharger_une_fois(url: str, cible: Path, params: dict | None) -> None:
     """Écrit d'abord dans un fichier .partiel : une coupure ne laisse pas de fichier tronqué."""
     if cible.exists():
         print(f"  déjà présent : {cible.name}")

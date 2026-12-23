@@ -1,0 +1,36 @@
+name: entrainement
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  entrainement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Collecte
+        run: defaillance collecter
+      - name: Contrôle du format
+        shell: bash
+        run: mkdir -p sorties/reel && defaillance verifier | tee sorties/reel/controle.txt
+      - name: Entraînement
+        run: defaillance entrainer
+      - name: Affichage du rapport
+        run: grep -v '^!\[' sorties/reel/rapport.md >> "$GITHUB_STEP_SUMMARY"
+      # Uniquement des résultats agrégés : pas de SIREN dans l'archive
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rapport
+          path: |
+            sorties/reel/rapport.md
+            sorties/reel/controle.txt
+            sorties/reel/*.png

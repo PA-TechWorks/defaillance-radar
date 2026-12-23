@@ -11,6 +11,19 @@ from . import collecte, evaluation, fictif, jeu, postes, rapport
 from .config import Config, Dossiers, charger, dossiers
 from .modeles import Modeles
 
+RATIOS_PROFIL = [
+    "marge_ebe",
+    "marge_nette",
+    "autonomie",
+    "tresorerie_ca",
+    "poids_interets",
+    "personnel_va",
+    "croissance_ca",
+    "liquidite_generale",
+    "bfr_jours",
+    "delai_fournisseurs",
+]
+
 
 def verifier(config: Config, d: Dossiers) -> None:
     """Contrôle que les fichiers téléchargés ont bien le format attendu."""
@@ -94,6 +107,24 @@ def entrainer(config: Config, d: Dossiers) -> dict:
         )
     )
 
+    issue = np.where(test["defaillance"] == 1, "defaillantes", "autres")
+    profil = test[RATIOS_PROFIL].groupby(issue).median().T
+    ca = pd.cut(
+        test["ca"],
+        [0, 5e5, 2e6, 1e7, np.inf],
+        labels=["moins de 500 k€", "500 k€ à 2 M€", "2 à 10 M€", "plus de 10 M€"],
+    )
+    par_taille = (
+        test.assign(taille=ca, vu_altman=vus[evaluation.ALTMAN], vu_modele=vus[retenu])
+        .query("defaillance == 1")
+        .groupby("taille", observed=True)
+        .agg(
+            defaillances=("siren", "size"),
+            altman=("vu_altman", "mean"),
+            modele=("vu_modele", "mean"),
+        )
+    )
+
     resultats = {
         "fictif": d.fictif,
         "etapes": etapes,
@@ -114,6 +145,8 @@ def entrainer(config: Config, d: Dossiers) -> dict:
         "retenu": retenu,
         "importances": importances,
         "par_secteur": par_secteur,
+        "par_taille": par_taille,
+        "profil": profil,
         "capture": {n: evaluation.capture(y, scores[n].to_numpy()) for n in scores},
         "calibration": evaluation.calibration(y, scores[retenu].to_numpy()),
         "taux_par_annee": df[df["issue_connue"]]

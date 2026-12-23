@@ -214,3 +214,17 @@ def test_collecte_bodacc_reprend_apres_coupure(tmp_path, monkeypatch):
     assert len(demandes) == 4  # seul le mois en cours est relu
     procedures, fin = cible.lire_procedures(d)
     assert procedures.empty and fin == pd.Timestamp("2024-01-10")
+
+
+def test_nouvel_essai_apres_une_erreur_reseau(tmp_path, monkeypatch):
+    appels = []
+
+    def capricieux(url, cible, params):
+        appels.append(url)
+        if len(appels) == 1:
+            raise OSError("coupure")
+
+    monkeypatch.setattr(collecte, "_telecharger_une_fois", capricieux)
+    monkeypatch.setattr(collecte.time, "sleep", lambda s: None)
+    collecte._telecharger("http://exemple", tmp_path / "x")
+    assert len(appels) == 2

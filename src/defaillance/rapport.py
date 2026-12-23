@@ -9,6 +9,7 @@ from matplotlib.ticker import PercentFormatter
 
 from .config import Config, Dossiers
 from .evaluation import ALTMAN, CONAN
+from .ratios import LIBELLES
 
 COULEURS = {
     "LightGBM": "#257de0",
@@ -25,6 +26,12 @@ def nombre(x: float, decimales: int = 0) -> str:
 
 def pourcent(x: float, decimales: int = 1) -> str:
     return "–" if pd.isna(x) else f"{nombre(100 * x, decimales)} %"
+
+
+def _ratio(nom: str, x: float) -> str:
+    if nom in ("bfr_jours", "delai_fournisseurs"):
+        return nombre(x)
+    return nombre(x, 2) if nom == "liquidite_generale" else pourcent(x)
 
 
 def _table(entetes: list[str], lignes: list[list[str]]) -> str:
@@ -151,6 +158,27 @@ def ecrire(r: dict, config: Config, d: Dossiers) -> None:
             for s, x in r["par_secteur"].sort_values("defaillances", ascending=False).iterrows()
         ],
     )
+    tailles = _table(
+        ["Chiffre d'affaires", "Défaillances", "Vues par Altman", f"Vues par {r['retenu']}"],
+        [
+            [str(s), nombre(x["defaillances"]), pourcent(x["altman"], 0), pourcent(x["modele"], 0)]
+            for s, x in r["par_taille"].iterrows()
+        ],
+    )
+    profil = _table(
+        ["Ratio (médiane)", "Défaillantes", "Autres"],
+        [
+            [LIBELLES[n], _ratio(n, x["defaillantes"]), _ratio(n, x["autres"])]
+            for n, x in r["profil"].iterrows()
+        ],
+    )
+    poids = _table(
+        ["Variable", "Part de l'effet total"],
+        [
+            [LIBELLES[n], pourcent(x / r["importances"].sum(), 0)]
+            for n, x in r["importances"].head(10).items()
+        ],
+    )
     etapes = _table(["Étape", "Nombre"], [[n, nombre(v)] for n, v in r["etapes"].items()])
     texte = f"""# Résultats
 
@@ -170,6 +198,16 @@ d'entreprises jugées les plus risquées.
 {ecarts}
 
 ![Défaillances retrouvées](capture.png)
+
+## À quoi ressemblent les défaillantes
+
+{profil}
+
+Comptes connus au moment de la prédiction, donc antérieurs à la procédure.
+
+## Ce que regarde LightGBM
+
+{poids}
 
 ## Coût métier
 
@@ -192,7 +230,11 @@ Repères usuels : stable sous 0,10, à surveiller jusqu'à 0,25, dérive au-del�
 
 {secteurs}
 
-Les secteurs avec peu de défaillances donnent des pourcentages très instables.
+## Par taille
+
+{tailles}
+
+Les lignes avec peu de défaillances donnent des pourcentages très instables.
 
 ## Données
 
