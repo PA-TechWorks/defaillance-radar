@@ -61,6 +61,15 @@ Altman recalé (mêmes ratios, poids réestimés), régression logistique et Lig
 médianes sectorielles et les imputations sont calculées sur l'apprentissage seul. La validation sert
 à l'arrêt anticipé, au recalage des probabilités et au choix du modèle ; le test ne sert qu'à mesurer.
 
+## Du FEC au bilan
+
+Les soldes sont calculés par compte et par tiers : un client créditeur va au passif, il ne réduit pas
+les créances. Le résultat est l'écart entre classes 7 et 6, donc le FEC doit être pris avant
+l'écriture de clôture. L'actif et le passif reconstitués sont comparés, et tout écart est affiché.
+
+Deux approximations : la part des emprunts due sous un an est une hypothèse, car le FEC ne donne pas
+l'échéancier, et les charges financières reprennent le compte 66 sauf 666 et 667.
+
 ## Limites
 
 - Les bilans simplifiés (2033) sont exclus. Le fichier source donne leur passif et leur compte de

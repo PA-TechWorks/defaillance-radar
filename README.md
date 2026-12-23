@@ -35,6 +35,19 @@ Ce que j'en retiens :
 Seules les entreprises au réel normal sont couvertes : le fichier source ne donne pas l'actif
 détaillé des bilans simplifiés. Rapport complet : [docs/resultats.md](docs/resultats.md).
 
+## L'application
+
+- **Analyser une entreprise** : à partir d'une saisie ou d'un FEC. Le FEC est contrôlé puis converti
+  en bilan et en SIG. On obtient le risque estimé, Altman, Conan-Holder, les raisons du score et la
+  comparaison au secteur.
+- **Scénarios** : baisse du CA, retard de paiement des clients, apport, étalement des dettes. Le
+  bilan reste équilibré, la trésorerie absorbe le choc.
+- **Portefeuille** : noter jusqu'à 5 000 entreprises depuis un CSV.
+- **Panorama** : taux de défaillance par année et par secteur, ratios médians.
+- **Export Excel** de chaque analyse.
+
+![Analyse d'un FEC fictif](docs/img/application.png)
+
 ## Installation
 
 ```bash
@@ -48,8 +61,6 @@ Application, avec le modèle déjà entraîné :
 ```bash
 streamlit run app.py
 ```
-
-![Simulation d'une PME fictive en difficulté](docs/img/application.png)
 
 `defaillance demo` fait tourner toute la chaîne sur des entreprises fictives, sans téléchargement.
 

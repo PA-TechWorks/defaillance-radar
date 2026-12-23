@@ -21,6 +21,7 @@ COULEURS = {
 
 
 def nombre(x: float, decimales: int = 0) -> str:
+    x = round(x, decimales) + 0.0  # évite « -0 »
     return f"{x:,.{decimales}f}".replace(",", " ").replace(".", ",")
 
 

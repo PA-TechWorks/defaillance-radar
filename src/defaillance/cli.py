@@ -14,6 +14,7 @@ from . import collecte, evaluation, fictif, jeu, postes, rapport
 from .config import RACINE, Config, Dossiers, charger, dossiers
 from .modeles import Modeles
 
+MEDIANES_SECTEUR = ["marge_ebe", "marge_nette", "autonomie", "liquidite_generale", "bfr_jours"]
 RATIOS_PROFIL = [
     "marge_ebe",
     "marge_nette",
@@ -135,6 +136,12 @@ def entrainer(config: Config, d: Dossiers) -> dict:
         )
     )
 
+    connus = df[df["bloc"].isin(["validation", "test"])]
+    groupes = connus.groupby("secteur", observed=True)
+    secteurs = groupes[MEDIANES_SECTEUR].median()
+    secteurs.insert(0, "taux", groupes["defaillance"].mean())
+    secteurs.insert(0, "bilans", groupes.size())
+
     resultats = {
         "fictif": d.fictif,
         "etapes": etapes,
@@ -156,6 +163,7 @@ def entrainer(config: Config, d: Dossiers) -> dict:
         "importances": importances,
         "par_secteur": par_secteur,
         "par_taille": par_taille,
+        "secteurs": secteurs[secteurs["bilans"] >= 1000],
         "profil": profil,
         "capture": {n: evaluation.capture(y, scores[n].to_numpy()) for n in scores},
         "calibration": evaluation.calibration(y, scores[retenu].to_numpy()),

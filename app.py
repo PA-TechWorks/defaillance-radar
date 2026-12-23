@@ -12,7 +12,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from defaillance import cli, ratios
+from defaillance import analyse, cli, fec, ratios
 from defaillance.config import charger, dossiers
 from defaillance.jeu import SECTEURS
 from defaillance.modeles import A_COMPARER
@@ -147,8 +147,10 @@ else:
         "[GitHub](https://github.com/PA-TechWorks/defaillance-radar)."
     )
 
-noms = ["Simuler un bilan", "Comparaison des scores"] + (["Explorer"] if bilans is not None else [])
-simuler, comparer, *explorer = st.tabs(noms)
+noms = ["Analyser une entreprise", "Portefeuille", "Panorama", "Comparaison des scores"]
+analyser, portefeuille, panorama, comparer, *explorer = st.tabs(
+    noms + (["Explorer"] if bilans is not None else [])
+)
 
 EXEMPLES = {
     "PME saine": {},
@@ -191,85 +193,331 @@ if explorer:
     with explorer[0]:
         afficher_explorateur()
 
-with simuler:
-    st.write("Saisis les postes d'un bilan au réel normal, en euros, ou pars d'un exemple fictif.")
-    champs = {
-        "Bilan": [
-            ("total_actif", "Total actif net", 800_000),
-            ("actif_circulant", "Actif circulant net", 480_000),
-            ("stocks", "Stocks", 120_000),
-            ("clients", "Créances clients", 210_000),
-            ("autres_creances", "Autres créances", 60_000),
-            ("tresorerie", "Trésorerie", 90_000),
-            ("capital", "Capital social", 50_000),
-            ("reserves_report", "Réserves + report à nouveau", 150_000),
-            ("capitaux_propres", "Total capitaux propres", 230_000),
-        ],
-        "Dettes": [
-            ("dettes", "Total des dettes", 570_000),
-            ("dettes_court_terme", "dont à moins d'un an", 400_000),
-            ("fournisseurs", "Fournisseurs", 190_000),
-            ("autres_dettes_exploitation", "Dettes fiscales, sociales et autres", 130_000),
-        ],
-        "Compte de résultat": [
-            ("ca", "Chiffre d'affaires", 1_300_000),
-            ("ca_precedent", "Chiffre d'affaires N-1 (0 si inconnu)", 1_250_000),
-            ("resultat_exploitation", "Résultat d'exploitation", 45_000),
-            ("dotations", "Dotations aux amortissements et provisions", 35_000),
-            ("reprises_autres_produits", "Reprises et autres produits", 0),
-            ("charges_personnel", "Salaires et charges sociales", 380_000),
-            ("impots_taxes", "Impôts et taxes", 20_000),
-            ("subventions", "Subventions d'exploitation", 0),
-            ("autres_charges", "Autres charges", 0),
-            ("charges_financieres", "Intérêts et charges financières", 9_000),
-            ("resultat_net", "Résultat net", 30_000),
-        ],
-    }
-    defauts = {nom: defaut for liste in champs.values() for nom, _, defaut in liste}
+CHAMPS = {
+    "Bilan": [
+        ("total_actif", "Total actif net", 800_000),
+        ("actif_circulant", "Actif circulant net", 480_000),
+        ("stocks", "Stocks", 120_000),
+        ("clients", "Créances clients", 210_000),
+        ("autres_creances", "Autres créances", 60_000),
+        ("tresorerie", "Trésorerie", 90_000),
+        ("capital", "Capital social", 50_000),
+        ("reserves_report", "Réserves + report à nouveau", 150_000),
+        ("capitaux_propres", "Total capitaux propres", 230_000),
+    ],
+    "Dettes": [
+        ("dettes", "Total des dettes", 570_000),
+        ("dettes_court_terme", "dont à moins d'un an", 400_000),
+        ("fournisseurs", "Fournisseurs", 190_000),
+        ("autres_dettes_exploitation", "Dettes fiscales, sociales et autres", 130_000),
+    ],
+    "Compte de résultat": [
+        ("ca", "Chiffre d'affaires", 1_300_000),
+        ("ca_precedent", "Chiffre d'affaires N-1 (0 si inconnu)", 1_250_000),
+        ("resultat_exploitation", "Résultat d'exploitation", 45_000),
+        ("dotations", "Dotations aux amortissements et provisions", 35_000),
+        ("reprises_autres_produits", "Reprises et autres produits", 0),
+        ("charges_personnel", "Salaires et charges sociales", 380_000),
+        ("impots_taxes", "Impôts et taxes", 20_000),
+        ("subventions", "Subventions d'exploitation", 0),
+        ("autres_charges", "Autres charges", 0),
+        ("charges_financieres", "Intérêts et charges financières", 9_000),
+        ("resultat_net", "Résultat net", 30_000),
+    ],
+}
+
+ACTIVITES = [x for x in SECTEURS if x != "Finance"]
+DEFAUTS = {nom: defaut for liste in CHAMPS.values() for nom, _, defaut in liste}
+LIBELLES_POSTES = {nom: libelle for liste in CHAMPS.values() for nom, libelle, _ in liste}
+
+
+def euros(x: float) -> str:
+    return f"{nombre(x)} €"
+
+
+def saisir() -> dict | None:
+    """Formulaire de saisie. Renvoie une analyse quand il est validé."""
 
     def remplir() -> None:
-        for nom, v in (defauts | EXEMPLES[st.session_state["exemple"]]).items():
+        for nom, v in (DEFAUTS | EXEMPLES[st.session_state["exemple"]]).items():
             st.session_state[nom] = v
 
+    # Streamlit oublie un champ qui n'est plus affiché, par exemple après un passage par le FEC
     if "ca" not in st.session_state:
         st.session_state["exemple"] = "PME saine"
         remplir()
-    st.selectbox("Exemple", list(EXEMPLES), key="exemple", on_change=remplir)
+    st.selectbox("Exemple fictif", list(EXEMPLES), key="exemple", on_change=remplir)
     with st.form("bilan"):
         saisie = {}
-        for colonne, (titre, liste) in zip(st.columns(3), champs.items(), strict=True):
+        for colonne, (titre, liste) in zip(st.columns(3), CHAMPS.items(), strict=True):
             colonne.markdown(f"**{titre}**")
             for nom, libelle, _ in liste:
                 saisie[nom] = float(colonne.number_input(libelle, step=1000, key=nom))
         g, dr = st.columns(2)
-        activite = g.selectbox(
-            "Secteur d'activité", [x for x in SECTEURS if x != "Finance"], index=5
-        )
+        activite = g.selectbox("Secteur d'activité", ACTIVITES, index=5)
         age = dr.number_input("Âge de l'entreprise (années)", 0, 200, 8)
-        valide = st.form_submit_button("Calculer le score", type="primary")
-    erreurs = []
-    if saisie["total_actif"] <= 0 or saisie["ca"] <= 0:
-        erreurs.append("Le total de l'actif et le chiffre d'affaires doivent être positifs.")
-    if saisie["actif_circulant"] > saisie["total_actif"]:
-        erreurs.append("L'actif circulant dépasse le total de l'actif.")
-    if saisie["capitaux_propres"] + saisie["dettes"] > saisie["total_actif"] * 1.02:
-        erreurs.append("Les capitaux propres et les dettes dépassent le total du bilan.")
-    if saisie["dettes_court_terme"] > saisie["dettes"]:
-        erreurs.append("Les dettes à moins d'un an dépassent le total des dettes.")
-    if valide and erreurs:
-        for e in erreurs:
-            st.error(e)
-    elif valide:
-        if saisie["ca"] < CONFIG.ca_min:
-            st.info("CA inférieur à 100 000 € : le modèle n'a pas été entraîné sur cette taille.")
-        cas = ratios.calculer(pd.DataFrame([saisie]))
-        for nom in ("croissance_ca", "var_marge_ebe", "var_autonomie", "var_tresorerie_ca"):
-            cas[nom] = np.nan  # il faudrait le bilan N-1 complet
-        if saisie["ca_precedent"] > 0:
-            cas["croissance_ca"] = saisie["ca"] / saisie["ca_precedent"] - 1
-        cas["age"] = float(age)
-        cas["secteur"] = pd.Categorical([activite], categories=SECTEURS)
-        fiche(cas)
+        if not st.form_submit_button("Calculer le score", type="primary"):
+            return None
+    avant = saisie.pop("ca_precedent")
+    return {"postes": saisie, "secteur": activite, "age": age, "ca_precedent": avant}
+
+
+def importer() -> dict | None:
+    st.write(
+        "Le FEC est contrôlé, puis converti en bilan et en SIG. Il est traité en mémoire et "
+        "l'application ne l'enregistre pas."
+    )
+    st.info(
+        "Sur la version en ligne, le fichier passe par le serveur de l'hébergeur : n'envoie "
+        "jamais le FEC d'un client sans accord. Pour de vraies données, lance l'application sur "
+        "ton ordinateur."
+    )
+    st.download_button("Télécharger un FEC fictif", fec.exemple(), "FEC_exemple.txt", "text/plain")
+    a, b = st.columns(2)
+    courant = a.file_uploader("FEC de l'exercice", type=["txt", "csv"], key="fec")
+    ancien = b.file_uploader("FEC N-1 (facultatif)", type=["txt", "csv"], key="fec_avant")
+    a, b, c = st.columns(3)
+    activite = a.selectbox("Secteur d'activité", ACTIVITES, index=5, key="fec_secteur")
+    age = b.number_input("Âge de l'entreprise (années)", 0, 200, 8, key="fec_age")
+    part = c.slider(
+        "Emprunts dus sous un an", 0, 100, 20, 5, format="%d %%",
+        help="Le FEC ne donne pas l'échéancier des emprunts.",
+    )  # fmt: skip
+    if not st.button("Analyser le FEC", type="primary", disabled=courant is None):
+        return None
+    try:
+        lignes = fec.lire(courant.getvalue())
+        lu = fec.analyser(lignes, part / 100)
+        avant = fec.analyser(fec.lire(ancien.getvalue()), part / 100) if ancien else None
+    except fec.FecIllisible as e:
+        st.error(str(e))
+        return None
+    return {
+        "postes": lu["postes"],
+        "secteur": activite,
+        "age": age,
+        "precedent": avant["postes"] if avant else None,
+        "sig": lu["sig"],
+        "sig_avant": avant["sig"] if avant else None,
+        "controles": fec.controler(lignes),
+        "avis": lu["avis"] + ([f"N-1 : {x}" for x in avant["avis"]] if avant else []),
+    }
+
+
+def tableau_sig(a: dict) -> pd.DataFrame:
+    sig = pd.DataFrame({"Solde": a["sig"].keys(), "Montant": a["sig"].values()})
+    ca = a["sig"]["Chiffre d'affaires"]
+    sig["Part du CA"] = sig["Montant"] / ca if ca else np.nan
+    if a.get("sig_avant"):
+        sig["N-1"] = list(a["sig_avant"].values())
+    return sig
+
+
+def afficher_scenarios(a: dict, cas: pd.DataFrame) -> None:
+    st.subheader("Scénarios")
+    g, m, d = st.columns(3)
+    baisse = g.slider("Baisse du CA", 0, 50, 0, 5, format="%d %%")
+    variable = g.slider("Part de charges variables", 0, 100, 60, 5, format="%d %%")
+    jours = m.slider("Retard de paiement des clients", 0, 60, 0, 5, format="%d jours")
+    apport = d.number_input("Apport en capital (€)", 0, step=5000)
+    etalement = d.number_input("Dettes court terme étalées (€)", 0, step=5000)
+    apres = analyse.scenario(
+        a["postes"], baisse / 100, variable / 100, jours, float(apport), float(etalement)
+    )
+    soucis = analyse.erreurs(apres)
+    if soucis:
+        st.warning("Scénario impossible à noter. " + " ".join(soucis))
+        return
+    # L'exercice de comparaison ne change pas : une baisse du CA dégrade aussi la croissance
+    simule = analyse.preparer(
+        apres, a["secteur"], a["age"], a.get("ca_precedent"), a.get("precedent")
+    )
+    lignes = []
+    for nom, p, c in (("Aujourd'hui", a["postes"], cas), ("Scénario", apres, simule)):
+        lignes.append(
+            {
+                "": nom,
+                "Risque": pourcent(modeles.probabilites(c)["LightGBM"].iloc[0]),
+                "Altman Z''": nombre(c["altman"].iloc[0], 2),
+                "Conan-Holder": nombre(c["conan_holder"].iloc[0], 2),
+                "Trésorerie": euros(p["tresorerie"]),
+                "Capitaux propres": euros(p["capitaux_propres"]),
+                "Résultat net": euros(p["resultat_net"]),
+            }
+        )
+    st.table(pd.DataFrame(lignes).set_index(""))
+    st.caption(
+        "Impôt ignoré ; si la trésorerie ne suffit pas, la différence passe en découvert. Le modèle "
+        "repère des ressemblances avec des défaillances passées : un risque qui baisse ici ne "
+        "prouve pas que la mesure sauverait l'entreprise."
+    )
+
+
+def exporter(a: dict, cas: pd.DataFrame) -> bytes:
+    un = cas.iloc[0]
+    synthese = pd.DataFrame(
+        [
+            ("Risque estimé à 12 mois", modeles.probabilites(cas)["LightGBM"].iloc[0]),
+            ("Altman Z''", un["altman"]),
+            ("Zone Altman", ratios.zone_altman(un["altman"])),
+            ("Conan-Holder", un["conan_holder"]),
+            ("Zone Conan-Holder", ratios.zone_conan_holder(un["conan_holder"])),
+            ("Secteur", a["secteur"]),
+        ],
+        columns=["Élément", "Valeur"],
+    )
+    x = modeles.preparation.appliquer(cas).iloc[0]
+    effets = modeles.contributions(cas).iloc[0].sort_values(ascending=False)
+    feuilles = {
+        "Synthèse": synthese,
+        "Facteurs": pd.DataFrame(
+            {
+                "Variable": [ratios.LIBELLES[n] for n in effets.index],
+                "Valeur": [valeur(n, x[n]) for n in effets.index],
+                "Effet sur le risque": effets.values,
+            }
+        ),
+        "Postes": pd.DataFrame(
+            {
+                "Poste": [LIBELLES_POSTES[n] for n in analyse.POSTES],
+                "Montant": [float(a["postes"][n]) for n in analyse.POSTES],
+            }
+        ),
+    }
+    if a.get("sig"):
+        feuilles["SIG"] = tableau_sig(a)
+        feuilles["Contrôles FEC"] = a["controles"]
+    return analyse.classeur(feuilles)
+
+
+def afficher_analyse(a: dict) -> None:
+    if a.get("controles") is not None:
+        st.subheader("Contrôles du FEC")
+        st.dataframe(a["controles"], hide_index=True, width="stretch")
+        for x in a["avis"]:
+            st.warning(x)
+        st.subheader("Soldes intermédiaires de gestion")
+        sig = tableau_sig(a)
+        for nom in ("Montant", "N-1"):
+            if nom in sig:
+                sig[nom] = sig[nom].map(euros)
+        sig["Part du CA"] = sig["Part du CA"].map(pourcent)
+        st.table(sig.set_index("Solde"))
+    soucis = analyse.erreurs(a["postes"])
+    if soucis:
+        for x in soucis:
+            st.error(x)
+        return
+    if a["postes"]["ca"] < CONFIG.ca_min:
+        st.info("CA inférieur à 100 000 € : le modèle n'a pas été entraîné sur cette taille.")
+    cas = analyse.preparer(
+        a["postes"], a["secteur"], a["age"], a.get("ca_precedent"), a.get("precedent")
+    )
+    fiche(cas)
+    afficher_scenarios(a, cas)
+    st.download_button(
+        "Télécharger l'analyse (Excel)",
+        exporter(a, cas),
+        "analyse.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+with analyser:
+    source = st.radio("Source", ["Saisie", "Import d'un FEC"], horizontal=True, key="source")
+    nouvelle = saisir() if source == "Saisie" else importer()
+    if nouvelle:
+        st.session_state["analyse"] = nouvelle | {"source": source}
+    if st.session_state.get("analyse", {}).get("source") == source:
+        afficher_analyse(st.session_state["analyse"])
+
+with portefeuille:
+    st.write(
+        "Note une liste d'entreprises, par exemple des clients ou des fournisseurs. Une ligne par "
+        "entreprise, 5 000 au maximum."
+    )
+    st.download_button(
+        "Télécharger le modèle de fichier",
+        analyse.modele_portefeuille({n: DEFAUTS | e for n, e in EXEMPLES.items()}),
+        "portefeuille.csv",
+        "text/csv",
+    )
+    depose = st.file_uploader("Fichier CSV", type=["csv"], key="liste")
+    if depose:
+        try:
+            notes = analyse.noter_portefeuille(
+                modeles, analyse.lire_portefeuille(depose.getvalue())
+            )
+        except (ValueError, pd.errors.ParserError) as e:
+            st.error(f"Fichier illisible. {e}")
+        else:
+            ecartees = int(notes["Remarque"].ne("").sum())
+            a, b, c = st.columns(3)
+            a.metric("Entreprises notées", nombre(len(notes) - ecartees))
+            b.metric("Lignes écartées", nombre(ecartees))
+            if "Risque" in notes:
+                c.metric("Défaillances attendues sur un an", nombre(notes["Risque"].sum(), 1))
+            st.dataframe(
+                notes,
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Risque": st.column_config.NumberColumn(format="percent"),
+                    "Altman Z''": st.column_config.NumberColumn(format="%.2f"),
+                    "Conan-Holder": st.column_config.NumberColumn(format="%.2f"),
+                },
+            )
+            st.download_button(
+                "Télécharger les notes (Excel)",
+                analyse.classeur({"Portefeuille": notes}),
+                "portefeuille_note.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+
+
+def barres(x, y, horizontal: bool = False) -> go.Figure:
+    figure = go.Figure(
+        go.Bar(
+            x=x,
+            y=y,
+            orientation="h" if horizontal else "v",
+            marker_color="#257de0",
+            text=[pourcent(v, 2) for v in (x if horizontal else y)],
+            textposition="outside",
+            cliponaxis=False,
+            hoverinfo="skip",
+        )
+    )
+    axe = {"visible": False}
+    figure.update_layout(
+        height=420 if horizontal else 320,
+        margin={"l": 0, "r": 50, "t": 20, "b": 0},
+        bargap=0.35,
+        xaxis=axe if horizontal else {"type": "category"},
+        yaxis={"automargin": True} if horizontal else axe,
+    )
+    return figure
+
+
+with panorama:
+    annees = resultats["taux_par_annee"]
+    st.subheader("Taux de défaillance par année de prédiction")
+    st.plotly_chart(barres([str(a) for a in annees.index], annees["mean"]), width="stretch")
+    st.caption(
+        "Part des entreprises qui entrent en redressement ou en liquidation dans les 12 mois. "
+        "Les aides Covid expliquent sans doute le creux de 2020 et 2021."
+    )
+    if "secteurs" in resultats:
+        s = resultats["secteurs"].sort_values("taux")
+        st.subheader("Par secteur")
+        st.plotly_chart(barres(s["taux"], s.index.astype(str), horizontal=True), width="stretch")
+        st.subheader("Ratios médians")
+        medians = s.drop(columns=["taux"]).sort_index()
+        for nom in medians.columns.drop("bilans"):
+            medians[nom] = [valeur(nom, v) for v in medians[nom]]
+        medians["bilans"] = medians["bilans"].map(nombre)
+        medians.index = medians.index.astype(str)
+        st.table(medians.rename(columns=ratios.LIBELLES | {"bilans": "Bilans"}))
 
 with comparer:
     m = resultats["mesures"]
